@@ -1,0 +1,1368 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Visualizing Quadratic Factorisation | 二次式因式分解可視化教學</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <style>
+        /* The abstract grid: 1 unit = 40px */
+        .workspace-grid {
+            background-size: 40px 40px;
+            background-image: radial-gradient(circle, #cbd5e1 1.5px, transparent 1.5px);
+            /* Prevent touch actions from scrolling the page while dragging on mobile */
+            touch-action: none; 
+        }
+        
+        .algebra-tile {
+            touch-action: none;
+            user-select: none;
+            cursor: grab;
+            box-sizing: border-box;
+        }
+
+        .algebra-tile:active, .tile-dragging {
+            cursor: grabbing !important;
+            filter: drop-shadow(0 15px 12px rgb(0 0 0 / 0.2));
+            z-index: 100;
+        }
+
+        @keyframes successBounce {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-10px); }
+        }
+        .success-bounce {
+            animation: successBounce 0.6s ease-in-out 2;
+        }
+
+        /* Edge length indicators on the tiles themselves */
+        .edge-label {
+            position: absolute;
+            font-size: 10px;
+            font-weight: 800;
+            color: rgba(255, 255, 255, 0.95);
+            text-shadow: 0px 1px 2px rgba(0,0,0,0.4);
+            pointer-events: none;
+        }
+
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    </style>
+</head>
+<body class="bg-amber-50/40 text-slate-800 min-h-screen flex flex-col font-sans selection:bg-amber-200 overflow-x-hidden">
+
+    <header class="bg-white border-b border-amber-100 shadow-sm sticky top-0 z-50 px-4 py-3">
+        <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="bg-amber-500 text-white p-2 rounded-xl shadow-md">
+                    <i data-lucide="layout-grid" class="w-6 h-6"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg md:text-xl font-bold text-slate-800 tracking-tight" id="app-title">
+                        Visualizing Quadratic Factorisation
+                    </h1>
+                    <p class="text-xs text-slate-500" id="app-subtitle">
+                        Factorise with Algebra Tiles & Cross Method
+                    </p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <button onclick="toggleLanguage()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold px-4 py-2 rounded-xl text-sm transition-all flex items-center gap-2 border border-slate-200">
+                    <i data-lucide="languages" class="w-4 h-4"></i>
+                    <span id="lang-btn-text">繁體中文</span>
+                </button>
+
+                <div class="bg-slate-100 p-1 rounded-xl flex gap-1 border border-slate-200">
+                    <button id="btn-mode-demo" onclick="switchMode('demo')" class="px-3 py-1.5 rounded-lg text-xs md:text-sm font-semibold transition-all">
+                        🏫 Teacher Demo
+                    </button>
+                    <button id="btn-mode-practice" onclick="switchMode('practice')" class="px-3 py-1.5 rounded-lg text-xs md:text-sm font-semibold transition-all">
+                        ✏️ Practice
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-6xl w-full mx-auto p-4 flex-1 grid grid-cols-1 lg:grid-cols-12 gap-6">
+        
+        <section class="lg:col-span-4 flex flex-col gap-4">
+            <!-- Expression Panel -->
+            <div class="bg-white rounded-3xl p-5 shadow-sm border border-amber-100 relative overflow-hidden">
+                <div class="absolute top-0 right-0 w-24 h-24 bg-amber-100/40 rounded-full -mr-6 -mt-6"></div>
+                <div class="relative">
+                    <div class="text-xs font-bold uppercase tracking-wider text-amber-600 mb-1" id="lbl-question-idx">
+                        Expression / 題目
+                    </div>
+                    <div class="flex items-baseline gap-2 mb-2">
+                        <div id="math-expression" class="text-3xl md:text-4xl font-black text-slate-800 font-serif tracking-wide">
+                            x² + 5x + 6
+                        </div>
+                    </div>
+                    <div class="text-sm text-slate-500 bg-slate-50 rounded-xl p-3 border border-slate-100">
+                        <span class="font-bold text-slate-700" id="lbl-goal-title">Your Goal:</span>
+                        <span id="lbl-goal-desc">Arrange the matching tiles into a complete, solid rectangle.</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Dimensions Legend Panel -->
+            <div class="bg-white rounded-3xl p-5 shadow-sm border border-amber-100">
+                <h3 class="text-sm font-bold text-slate-700 mb-3 flex items-center gap-2">
+                    <i data-lucide="info" class="w-4 h-4 text-amber-500"></i>
+                    <span id="lbl-legend-title">Algebra Tile Dimensions Guide</span>
+                </h3>
+                
+                <div class="grid grid-cols-3 gap-2 text-center relative z-10">
+                    <button onclick="highlightLegendTile('x2')" class="p-2 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-xl transition-all group relative overflow-hidden flex flex-col items-center">
+                        <div class="w-12 h-12 bg-blue-400 rounded-lg shadow-sm flex items-center justify-center text-white font-bold text-xs relative">
+                            <span class="edge-label top-0 left-1/2 -translate-x-1/2">x</span>
+                            <span class="edge-label left-0.5 top-1/2 -translate-y-1/2">x</span>
+                            x²
+                        </div>
+                        <div class="text-[10px] font-bold text-blue-800 mt-2 leading-tight">x² Tile<br>(x by x)</div>
+                    </button>
+
+                    <button onclick="highlightLegendTile('x')" class="p-2 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl transition-all group flex flex-col items-center">
+                        <div class="w-12 h-5 mt-3.5 mb-3.5 bg-emerald-400 rounded-md shadow-sm flex items-center justify-center text-white font-bold text-xs relative">
+                            <span class="edge-label top-0 left-1/2 -translate-x-1/2 -mt-1 scale-75">x</span>
+                            <span class="edge-label left-0.5 top-1/2 -translate-y-1/2 scale-75">1</span>
+                            x
+                        </div>
+                        <div class="text-[10px] font-bold text-emerald-800 mt-2 leading-tight">x Tile<br>(x by 1)</div>
+                    </button>
+
+                    <button onclick="highlightLegendTile('1')" class="p-2 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-xl transition-all group flex flex-col items-center">
+                        <div class="w-5 h-5 mt-3.5 mb-3.5 bg-amber-400 rounded shadow-sm flex items-center justify-center text-white font-bold text-[10px] relative">
+                            <span class="edge-label top-[1px] left-1/2 -translate-x-1/2 -mt-1 scale-75">1</span>
+                            <span class="edge-label left-[1px] top-1/2 -translate-y-1/2 scale-75">1</span>
+                            1
+                        </div>
+                        <div class="text-[10px] font-bold text-amber-800 mt-2 leading-tight">1 Tile<br>(1 by 1)</div>
+                    </button>
+                </div>
+
+                <div id="dimension-explanation-box" class="mt-4 p-3 bg-slate-50 border border-slate-100 rounded-2xl text-xs text-slate-600 space-y-1">
+                    <p class="font-bold text-slate-700" id="legend-detail-title">Notice that 'x' is a decimal length!</p>
+                    <p id="legend-detail-body">It is intentionally not an exact number of squares (e.g., 3.4 units) so you can clearly distinguish the variable x from whole numbers.</p>
+                </div>
+            </div>
+
+            <!-- Mode Controls -->
+            <div class="bg-white rounded-3xl p-5 shadow-sm border border-amber-100 flex-1 flex flex-col justify-between gap-4">
+                <div>
+                    <h3 class="text-sm font-bold text-slate-700 mb-2 flex items-center gap-2">
+                        <i data-lucide="compass" class="w-4 h-4 text-indigo-500"></i>
+                        <span id="lbl-steps-title">Instructions</span>
+                    </h3>
+                    <p id="instruction-text" class="text-xs text-slate-600 leading-relaxed min-h-[60px]">
+                        Choose a mode above to get started. Place tiles inside the workspace to form a perfect, continuous rectangle!
+                    </p>
+                </div>
+
+                <div id="demo-controls" class="hidden space-y-2">
+                    <div class="flex items-center justify-between text-xs font-semibold text-slate-500 bg-slate-100 px-3 py-1.5 rounded-xl">
+                        <span id="lbl-demo-status">Step-by-Step Demo</span>
+                        <span id="demo-step-num">0 / 0</span>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <button onclick="prevDemoStep()" id="btn-prev-step" class="bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold py-2.5 px-3 rounded-2xl text-sm transition-all flex items-center justify-center gap-1">
+                            <i data-lucide="arrow-left" class="w-4 h-4"></i>
+                            <span id="lbl-prev">Prev</span>
+                        </button>
+                        <button onclick="nextDemoStep()" id="btn-next-step" class="bg-amber-500 hover:bg-amber-600 text-white font-bold py-2.5 px-3 rounded-2xl text-sm transition-all shadow-md shadow-amber-500/20 flex items-center justify-center gap-1">
+                            <span id="lbl-next-step">Next Step</span>
+                            <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <div id="level-selection-panel" class="space-y-3">
+                    <div class="text-xs font-bold uppercase text-slate-400" id="lbl-select-level">Select Question</div>
+                    <div class="grid grid-cols-3 gap-1.5" id="question-button-grid"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Interactive Workspace -->
+        <section class="lg:col-span-8 flex flex-col gap-4">
+            
+            <div class="bg-white rounded-3xl p-4 md:p-6 shadow-sm border border-amber-100 flex-1 flex flex-col relative min-h-[380px] md:min-h-[460px]">
+                
+                <div class="flex justify-between items-center mb-3">
+                    <div class="flex items-center gap-2">
+                        <span class="inline-block w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                        <span class="text-xs font-bold text-slate-500 uppercase tracking-widest" id="lbl-workspace-title">Active Workspace</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button onclick="rotatePlacement()" id="btn-rotate" class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold px-3 py-1.5 rounded-xl transition-all flex items-center gap-1">
+                            <i data-lucide="rotate-cw" class="w-3.5 h-3.5"></i>
+                            <span id="lbl-btn-rotate">Orientation: Horizontal ↔</span>
+                        </button>
+                        <button onclick="resetWorkspace()" class="text-xs bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold px-3 py-1.5 rounded-xl transition-all flex items-center gap-1">
+                            <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                            <span id="lbl-btn-reset">Reset</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Custom Pointer-Event Interactive Canvas -->
+                <!-- Removed overflow-hidden so exterior edge labels won't get clipped -->
+                <div id="workspace" class="workspace-grid bg-slate-50/50 border border-slate-200/60 rounded-2xl relative flex-1 min-h-[300px]">
+                    
+                    <!-- Dynamic Edge Counters & Dimension Guides Overlay -->
+                    <div id="dimension-guides" class="absolute inset-0 pointer-events-none z-10">
+                        <!-- Populated programmatically by renderEdgeCounters() -->
+                    </div>
+                </div>
+
+                <!-- Tile Bank / Source Tray -->
+                <div class="mt-4 p-3 bg-amber-50/30 rounded-2xl border border-dashed border-amber-200">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-xs font-bold text-amber-800 uppercase tracking-wider" id="lbl-bank-title">Available Tile Bank</span>
+                        <span class="text-[10px] text-slate-500" id="lbl-tap-tip">Tap to auto-place, or drag! (Double-click x to rotate)</span>
+                    </div>
+                    <div class="flex flex-wrap items-center justify-center gap-3 py-1" id="tile-bank-container"></div>
+                </div>
+            </div>
+
+            <!-- Results / Input Verification Flow -->
+            <div id="success-results-panel" class="hidden bg-gradient-to-br from-indigo-50 to-emerald-50 border border-indigo-100 rounded-3xl p-5 shadow-md flex flex-col gap-4 transform transition-all duration-500 scale-95 opacity-0">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-full bg-emerald-500 text-white flex items-center justify-center shadow-lg">
+                        <i data-lucide="sparkles" class="w-6 h-6"></i>
+                    </div>
+                    <div>
+                        <h4 class="text-lg font-extrabold text-slate-800" id="lbl-success-title">Excellent! Perfect Rectangle Built!</h4>
+                        <p class="text-xs text-slate-500" id="lbl-success-subtitle">Now, let's count the edges to form the equation.</p>
+                    </div>
+                </div>
+
+                <!-- Manual Student Input Step -->
+                <div id="factor-input-container" class="hidden bg-white p-4 rounded-2xl border border-indigo-100 shadow-sm relative overflow-hidden">
+                    <div class="absolute right-0 top-0 w-20 h-20 bg-indigo-50/50 rounded-bl-full pointer-events-none"></div>
+                    <p class="text-sm font-bold text-indigo-800 mb-3 flex items-center gap-2" id="lbl-input-prompt">
+                        <i data-lucide="pen-tool" class="w-4 h-4 text-indigo-500"></i>
+                        What are the dimensions? (Count the 'x' and '1' labels along the edges)
+                    </p>
+                    
+                    <div class="flex flex-col md:flex-row gap-4 mb-4">
+                        <div class="flex items-center gap-2 text-sm bg-indigo-50/50 p-2 rounded-xl border border-indigo-100">
+                            <span class="font-bold w-14 text-slate-600" id="lbl-input-width">Width:</span>
+                            <span class="text-slate-400 font-bold text-lg">(</span>
+                            <input type="number" id="input-w-x" class="w-12 h-9 p-1 text-center rounded-lg border-2 border-indigo-200 font-extrabold text-indigo-700 focus:outline-none focus:border-indigo-500 bg-white" min="0" placeholder="?">
+                            <span class="font-bold text-indigo-800 italic">x</span>
+                            <span class="font-bold text-slate-400">+</span>
+                            <input type="number" id="input-w-1" class="w-12 h-9 p-1 text-center rounded-lg border-2 border-indigo-200 font-extrabold text-indigo-700 focus:outline-none focus:border-indigo-500 bg-white" min="0" placeholder="?">
+                            <span class="text-slate-400 font-bold text-lg">)</span>
+                        </div>
+                        
+                        <div class="flex items-center gap-2 text-sm bg-indigo-50/50 p-2 rounded-xl border border-indigo-100">
+                            <span class="font-bold w-14 text-slate-600" id="lbl-input-height">Height:</span>
+                            <span class="text-slate-400 font-bold text-lg">(</span>
+                            <input type="number" id="input-h-x" class="w-12 h-9 p-1 text-center rounded-lg border-2 border-indigo-200 font-extrabold text-indigo-700 focus:outline-none focus:border-indigo-500 bg-white" min="0" placeholder="?">
+                            <span class="font-bold text-indigo-800 italic">x</span>
+                            <span class="font-bold text-slate-400">+</span>
+                            <input type="number" id="input-h-1" class="w-12 h-9 p-1 text-center rounded-lg border-2 border-indigo-200 font-extrabold text-indigo-700 focus:outline-none focus:border-indigo-500 bg-white" min="0" placeholder="?">
+                            <span class="text-slate-400 font-bold text-lg">)</span>
+                        </div>
+                    </div>
+                    <button onclick="verifyFactors()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-xl text-sm font-bold shadow-md transition-all w-full md:w-auto flex items-center justify-center gap-2">
+                        <span id="btn-verify-factors">Verify Dimensions</span>
+                        <i data-lucide="check" class="w-4 h-4"></i>
+                    </button>
+                </div>
+
+                <!-- Explanation / Cross Method (Hidden until verified) -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4" id="step-2-cross">
+                    <div class="bg-white p-4 rounded-2xl border border-indigo-100 flex flex-col justify-between">
+                        <div>
+                            <span class="text-xs font-bold text-indigo-600 uppercase tracking-widest block mb-1">Step 1: Reading Dimensions</span>
+                            <p class="text-xs text-slate-500 leading-relaxed mb-3" id="success-explanation-brackets">
+                                You formed the equation! The physical edges directly map to the bracket factors. <strong>Width</strong> matches the first bracket, and <strong>Height</strong> matches the second bracket.
+                            </p>
+                        </div>
+                        <div class="bg-indigo-50/50 p-3 rounded-xl border border-indigo-100/60 text-center" id="final-factored-container">
+                            <span class="text-xs text-slate-500 block" id="lbl-final-factored">Factored Form / 因式分解式:</span>
+                            <span id="factored-brackets-text" class="text-2xl font-black text-indigo-700 tracking-wide font-serif">
+                                (x + a)(x + b)
+                            </span>
+                        </div>
+                    </div>
+
+                    <div class="bg-white p-4 rounded-2xl border border-indigo-100">
+                        <span class="text-xs font-bold text-emerald-600 uppercase tracking-widest block mb-1">Step 2: Cross Method Connection</span>
+                        <p class="text-xs text-slate-500 leading-relaxed mb-3" id="success-explanation-cross">
+                            Notice how the coefficients multiply and add up to form the middle and final terms.
+                        </p>
+                        
+                        <div class="bg-slate-50 p-2.5 rounded-xl border border-slate-200/60 flex flex-col items-center justify-center font-mono text-sm">
+                            <div class="grid grid-cols-5 gap-y-1 text-center w-full max-w-[240px]">
+                                <div id="cross-c1" class="font-bold text-slate-700">px</div>
+                                <div></div>
+                                <div id="cross-v1" class="font-bold text-indigo-600">+a</div>
+                                <div>➜</div>
+                                <div id="cross-r1" class="text-slate-500 text-xs py-0.5">ax</div>
+                                
+                                <div class="col-span-5 flex justify-center py-1 select-none">
+                                    <svg class="w-16 h-8 text-amber-500" viewBox="0 0 100 50" fill="none" stroke="currentColor" stroke-width="2">
+                                        <line x1="10" y1="5" x2="90" y2="45"></line>
+                                        <line x1="10" y1="45" x2="90" y2="5"></line>
+                                    </svg>
+                                </div>
+
+                                <div id="cross-c2" class="font-bold text-slate-700">qx</div>
+                                <div></div>
+                                <div id="cross-v2" class="font-bold text-indigo-600">+b</div>
+                                <div>➜</div>
+                                <div id="cross-r2" class="text-slate-500 text-xs py-0.5">bx</div>
+
+                                <div class="col-span-5 border-b border-dashed border-slate-300 my-1"></div>
+
+                                <div id="cross-prod-term" class="font-bold text-slate-800 text-xs">ax²</div>
+                                <div></div>
+                                <div id="cross-const-term" class="font-bold text-slate-800 text-xs">+c</div>
+                                <div></div>
+                                <div id="cross-sum-term" class="font-bold text-emerald-600 text-xs">bx</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex justify-end gap-2 mt-2" id="practice-success-controls">
+                    <button onclick="goToNextQuestion()" class="bg-emerald-500 hover:bg-emerald-600 text-white font-extrabold px-6 py-3 rounded-2xl transition-all shadow-lg shadow-emerald-500/20 flex items-center gap-2 text-sm">
+                        <span id="lbl-next-q">Next Question</span>
+                        <i data-lucide="chevron-right" class="w-4.5 h-4.5"></i>
+                    </button>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <footer class="bg-white border-t border-slate-200 sticky bottom-0 z-40 p-4 shadow-xl">
+        <div class="max-w-6xl mx-auto flex flex-wrap gap-2 justify-between items-center">
+            
+            <div class="flex items-center gap-1.5 overflow-x-auto py-1 max-w-full">
+                <span class="text-xs font-semibold text-slate-500 mr-1" id="lbl-tap-to-add">Tap to Place:</span>
+                <button onclick="spawnTile('x2')" class="bg-blue-400 hover:bg-blue-500 text-white text-xs font-bold px-3 py-2 rounded-xl flex items-center gap-1 shadow-sm shrink-0">
+                    <span class="w-3.5 h-3.5 bg-white/20 rounded inline-block"></span>
+                    + x²
+                </button>
+                <button onclick="spawnTile('x')" class="bg-emerald-400 hover:bg-emerald-500 text-white text-xs font-bold px-3 py-2 rounded-xl flex items-center gap-1 shadow-sm shrink-0">
+                    <span class="w-4 h-2 bg-white/20 rounded inline-block"></span>
+                    + x
+                </button>
+                <button onclick="spawnTile('1')" class="bg-amber-400 hover:bg-amber-500 text-white text-xs font-bold px-3 py-2 rounded-xl flex items-center gap-1 shadow-sm shrink-0">
+                    <span class="w-2.5 h-2.5 bg-white/20 rounded-sm inline-block"></span>
+                    + 1
+                </button>
+            </div>
+
+            <div class="flex items-center gap-2 ml-auto w-full sm:w-auto mt-2 sm:mt-0">
+                <button onclick="triggerHint()" class="flex-1 sm:flex-initial bg-amber-100 hover:bg-amber-200 text-amber-800 font-extrabold px-4 py-3 rounded-2xl text-sm transition-all flex items-center justify-center gap-1.5 border border-amber-200">
+                    <i data-lucide="lightbulb" class="w-4 h-4 text-amber-600"></i>
+                    <span id="lbl-hint-btn">Hint</span>
+                </button>
+                <button onclick="checkRectangle()" class="flex-1 sm:flex-initial bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold px-6 py-3 rounded-2xl text-sm transition-all flex items-center justify-center gap-1.5 shadow-lg shadow-indigo-600/10">
+                    <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+                    <span id="lbl-check-btn">Check Workspace</span>
+                </button>
+            </div>
+        </div>
+    </footer>
+
+    <div id="custom-modal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 transition-all duration-300">
+        <div class="bg-white rounded-3xl p-6 max-w-md w-full shadow-2xl border border-slate-100 transform transition-transform scale-95 duration-300">
+            <div class="flex items-start gap-4">
+                <div id="modal-icon-bg" class="p-3 rounded-2xl bg-amber-100 text-amber-700 shrink-0">
+                    <i id="modal-icon" data-lucide="lightbulb" class="w-6 h-6"></i>
+                </div>
+                <div class="flex-1">
+                    <h3 id="modal-title" class="text-lg font-extrabold text-slate-800 mb-2">Hint / 提示</h3>
+                    <p id="modal-body" class="text-sm text-slate-600 leading-relaxed"></p>
+                </div>
+            </div>
+            <div class="mt-6 flex justify-end">
+                <button onclick="closeModal()" class="bg-slate-800 hover:bg-slate-900 text-white font-bold px-5 py-2.5 rounded-2xl text-sm transition-all">
+                    OK
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MAIN JAVASCRIPT LOGIC -->
+    <script>
+        const questions = [
+            { id: 1, difficulty: "easy", formula: "x^2 + 5x + 6", a: 1, b: 5, c: 6, factors: [[1, 2], [1, 3]], hints: { en: ["Since coefficient of x² is 1, you need exactly 1 big square tile.", "Find two numbers that multiply to 6 and add up to 5.", "Place 2 x-tiles horizontally on top and 3 x-tiles vertically to the side.", "Arrange the 6 unit tiles to fill the corner area!"], zh: ["由於 x² 的係數為 1，你只需要 1 個大正方形瓷磚。", "找出兩個相乘等於 6 且相加等於 5 的數字。", "試著在上方水平放置 2 個 x 瓷磚，在側邊垂直放置 3 個 x 瓷磚。", "排列 6 個單位瓷磚以完全填滿角落區域！"] } },
+            { id: 2, difficulty: "easy", formula: "x^2 + 7x + 12", a: 1, b: 7, c: 12, factors: [[1, 3], [1, 4]], hints: { en: ["Find two numbers that multiply to 12 and add up to 7.", "Place 3 x-tiles along the top and 4 x-tiles along the right.", "Fill the remaining corner grid with 12 small unit tiles."], zh: ["找出兩個相乘等於 12 且相加等於 7 的數字。", "沿頂部放置 3 個 x 瓷磚，沿右/左側放置 4 個 x 瓷磚以建立引導。", "用 12 個小單位瓷磚填滿剩餘的角落網格。"] } },
+            { id: 3, difficulty: "medium", formula: "x^2 + 9x + 20", a: 1, b: 9, c: 20, factors: [[1, 4], [1, 5]], hints: { en: ["Look closely at the constant term 20. Its factor pairs are (1,20), (2,10), (4,5). Which pair adds up to 9?", "Place 4 horizontal x-tiles above the x² tile and 5 vertical x-tiles to its side.", "Now, fill the remaining corner grid with the 20 unit tiles."], zh: ["仔細看常數項 20。它的因數對是 (1,20)、(2,10)、(4,5)。哪一對相加等於 9？", "在 x² 瓷磚上方放置 4 個水平 x 瓷磚，在其側邊放置 5 個垂直 x 瓷磚。", "現在，用 20 個單位瓷磚填滿剩餘的角落網格。"] } },
+            { id: 4, difficulty: "medium", formula: "2x^2 + 7x + 3", a: 2, b: 7, c: 3, factors: [[2, 1], [1, 3]], hints: { en: ["Non-monic example! Place the 2 large x² tiles side-by-side or stacked vertically first.", "Splitting the middle term: 2x² + 6x + x + 3. So we place 6 x-tiles vertically/horizontally and 1 in the opposite direction.", "Align the 2 x² tiles horizontally. Place 6 x-tiles below them, and 1 x-tile to the right. Finally, place the 3 unit tiles."], zh: ["非首一二次式！先將 2 個大 x² 瓷磚並排或垂直堆疊放置。", "拆分中間項：2x² + 6x + x + 3。因此我們在垂直/水平方向放置 6 個 x 瓷磚，在相反方向放置 1 個。", "將 2 個 x² 瓷磚水平對齊。在其下方放置 6 個 x 瓷磚，在右側放置 1 個 x 瓷磚。最後放 3 個單位瓷磚。"] } },
+            { id: 5, difficulty: "medium", formula: "2x^2 + 5x + 2", a: 2, b: 5, c: 2, factors: [[2, 1], [1, 2]], hints: { en: ["Use your 2 x² tiles to start the base rectangle.", "Splitting the middle term: 5x becomes 4x + 1x. Try placing 4 x-tiles in one axis and 1 in another.", "If you place the 2 x² tiles in a 2x1 grid, place 4 x-tiles on the longer side and 1 on the shorter side."], zh: ["使用 2 個 x² 瓷磚開始構建基礎矩形。", "拆分中間項：5x 變成 4x + 1x。試著在一個軸上放置 4 個 x 瓷磚，在另一個軸上放置 1 個。", "如果將 2 個 x² 瓷磚放在 2x1 網格中，在較長一側放 4 個 x 瓷磚，較短一側放 1 個。"] } },
+            { id: 6, difficulty: "hard", formula: "3x^2 + 8x + 4", a: 3, b: 8, c: 4, factors: [[3, 2], [1, 2]], hints: { en: ["This is a challenging non-monic case! Start by aligning all 3 x² tiles horizontally (size 3x1).", "Splitting 8x: 3x² + 6x + 2x + 4. This means you need 6 x-tiles on one side and 2 on the other.", "With 3 x² tiles horizontal, place 6 horizontal x-tiles below (2 rows of 3) and 2 vertical x-tiles to the right.", "Place the 4 units in the 2x2 corner to finish the full (3x + 2) by (x + 2) rectangle."], zh: ["這是一個極具挑戰性的非首一二次式！首先將所有 3 個 x² 瓷磚水平對齊（大小為 3x1）。", "拆分 8x：3x² + 6x + 2x + 4。這意味著你需要在一側放置 6 個 x 瓷磚，在另一側放置 2 個。", "3 個 x² 瓷磚水平放置，在下方放置 6 個水平 x 瓷磚（2列，每列3個），在側邊放置 2 個垂直 x 瓷磚。", "將 4 個單位放置在 2x2 角落中，完成整個 (3x + 2) 乘以 (x + 2) 的矩形。"] } }
+        ];
+
+        const langData = {
+            en: {
+                title: "Visualizing Quadratic Factorisation",
+                subtitle: "Factorise with Algebra Tiles & Cross Method",
+                goal_title: "Your Goal:",
+                goal_desc: "Arrange the matching tiles into a complete, solid rectangle.",
+                steps_title: "Instructions",
+                workspace_title: "Active Workspace (Auto-Snapping)",
+                bank_title: "Available Tile Bank",
+                tap_tip: "Tap a tile to place, or drag! (Double-click x to rotate)",
+                btn_rotate_h: "Orientation: Horizontal ↔",
+                btn_rotate_v: "Orientation: Vertical ↕",
+                btn_reset: "Reset Workspace",
+                hint_btn: "Get Hint",
+                check_btn: "Check Workspace",
+                next_q: "Next Question",
+                select_level: "Questions / 選擇題目",
+                demo_status: "Teacher Demo",
+                prev: "Back",
+                next_step: "Next Step",
+                legend_title: "Algebra Tile Dimensions Guide",
+                legend_default_title: "Notice that 'x' is a decimal length!",
+                legend_default_body: "It is intentionally not an exact number of squares (e.g., 3.4 units) so you can clearly distinguish the variable x from whole numbers.",
+                success_title: "Excellent! Perfect Rectangle Built!",
+                success_subtitle: "Now, let's count the edges to form the equation.",
+                final_factored: "Final Factored Form:",
+                tap_to_add: "Tap to Place:",
+                remaining: "Remaining:",
+                input_prompt: "What are the dimensions? (Count the 'x' and '1' labels along the edges)",
+                input_width: "Width:",
+                input_height: "Height:",
+                verify_btn: "Verify Dimensions",
+                correct_dim: "Correct Dimensions!",
+                correct_dim_msg: "You successfully formulated the factors! Observe the Cross Method below.",
+                wrong_dim: "Incorrect Dimensions",
+                wrong_dim_msg: "Please count the individual 'x' and '1' markers along the outer edges carefully. (If it's just 'x', you can leave the box blank or type 1)."
+            },
+            zh: {
+                title: "二次式因式分解可視化教學",
+                subtitle: "使用代數拼圖及十字相乘法",
+                goal_title: "學習目標：",
+                goal_desc: "將所有對應的拼圖碎片排列成一個完整、無空隙的長方形。",
+                steps_title: "操作說明",
+                workspace_title: "拼圖工作區（自動吸附）",
+                bank_title: "可用代數拼圖庫",
+                tap_tip: "點擊放置拼圖，或直接拖曳！（雙擊 x 可旋轉）",
+                btn_rotate_h: "擺放方向：水平 ↔",
+                btn_rotate_v: "擺放方向：垂直 ↕",
+                btn_reset: "清空重置",
+                hint_btn: "獲取提示",
+                check_btn: "檢查工作區",
+                next_q: "下一題",
+                select_level: "選擇題目",
+                demo_status: "教師演示",
+                prev: "上一步",
+                next_step: "下一步",
+                legend_title: "代數拼圖尺寸說明",
+                legend_default_title: "請注意：'x' 的長度帶有小數！",
+                legend_default_body: "為了防止混淆，x 被故意設定為非整數（例如 3.4 個單位），確保學生明白變量 x 與整數的區別。",
+                success_title: "太棒了！你拼出了一個完美的長方形！",
+                success_subtitle: "現在，請計算邊緣來形成因式分解等式。",
+                final_factored: "因式分解結果：",
+                tap_to_add: "點擊放置：",
+                remaining: "剩餘:",
+                input_prompt: "這個長方形的尺寸是多少？（請計算邊緣的 'x' 和 '1' 標籤數量）",
+                input_width: "寬度:",
+                input_height: "高度:",
+                verify_btn: "驗證尺寸",
+                correct_dim: "尺寸正確！",
+                correct_dim_msg: "你成功組合了因式！現在請觀察下方的十字相乘法。",
+                wrong_dim: "尺寸不正確",
+                wrong_dim_msg: "請仔細計算長方形外邊緣的 'x' 和 '1' 標記數量。（如果只有 'x'，可留空或輸入 1）"
+            }
+        };
+
+        // MATHEMATICALLY ACCURATE TILE SIZES (x = 3.4 units)
+        const PX_1 = 40;
+        const PX_X = 136; // 3.4 * 40
+
+        const TILE_SIZES = {
+            'x2': { w: PX_X, h: PX_X },
+            'x': { w: PX_X, h: PX_1 }, 
+            '1': { w: PX_1, h: PX_1 }
+        };
+
+        let currentLanguage = 'en'; 
+        let currentMode = 'demo'; 
+        let currentQuestionIndex = 0;
+        let demoStep = 0;
+        let factorsVerified = false; 
+        
+        let placedTiles = [];
+        let activeOrientation = 'horizontal'; 
+        let demoStepsData = [];
+
+        function safeSetText(id, text) { const el = document.getElementById(id); if (el) el.innerText = text; }
+        function safeSetHTML(id, html) { const el = document.getElementById(id); if (el) el.innerHTML = html; }
+
+        window.onload = function() {
+            lucide.createIcons();
+            switchMode('demo');
+            setupQuestionSelector();
+            loadQuestion(0);
+        };
+
+        function toggleLanguage() {
+            currentLanguage = (currentLanguage === 'en') ? 'zh' : 'en';
+            const dict = langData[currentLanguage];
+            
+            safeSetText('app-title', dict.title);
+            safeSetText('app-subtitle', dict.subtitle);
+            safeSetText('lbl-goal-title', dict.goal_title);
+            safeSetText('lbl-steps-title', dict.steps_title);
+            safeSetText('lbl-workspace-title', dict.workspace_title);
+            safeSetText('lbl-bank-title', dict.bank_title);
+            safeSetText('lbl-tap-tip', dict.tap_tip);
+            safeSetText('lbl-btn-reset', dict.btn_reset);
+            safeSetText('lbl-hint-btn', dict.hint_btn);
+            safeSetText('lbl-check-btn', dict.check_btn);
+            safeSetText('lbl-next-q', dict.next_q);
+            safeSetText('lbl-select-level', dict.select_level);
+            safeSetText('lbl-demo-status', dict.demo_status);
+            safeSetText('lbl-prev', dict.prev);
+            safeSetText('lbl-next-step', dict.next_step);
+            safeSetText('lbl-legend-title', dict.legend_title);
+            safeSetText('lbl-success-title', dict.success_title);
+            safeSetText('lbl-success-subtitle', dict.success_subtitle);
+            safeSetText('lbl-final-factored', dict.final_factored);
+            safeSetText('lbl-tap-to-add', dict.tap_to_add);
+            
+            safeSetHTML('lbl-input-prompt', `<i data-lucide="pen-tool" class="w-4 h-4 text-indigo-500"></i> ${dict.input_prompt}`);
+            safeSetText('lbl-input-width', dict.input_width);
+            safeSetText('lbl-input-height', dict.input_height);
+            safeSetHTML('btn-verify-factors', `${dict.verify_btn} <i data-lucide="check" class="w-4 h-4"></i>`);
+            safeSetText('lang-btn-text', (currentLanguage === 'en') ? '繁體中文' : 'English');
+
+            const q = questions[currentQuestionIndex];
+            safeSetText('lbl-question-idx', (currentLanguage === 'en') ? `Question ${currentQuestionIndex + 1} of ${questions.length}` : `第 ${currentQuestionIndex + 1} 題 / 共 ${questions.length} 題`);
+            safeSetText('lbl-goal-desc', dict.goal_desc);
+            
+            lucide.createIcons();
+            updateRotateButtonLabel();
+            updateInstructionText();
+            updateLegendDisplay();
+            updateSuccessPanelExplanations();
+            updateBankTracker();
+        }
+
+        function switchMode(mode) {
+            currentMode = mode;
+            factorsVerified = false;
+            
+            const btnDemo = document.getElementById('btn-mode-demo');
+            const btnPractice = document.getElementById('btn-mode-practice');
+            const demoControls = document.getElementById('demo-controls');
+            const practiceControls = document.getElementById('level-selection-panel');
+
+            if (mode === 'demo') {
+                if (btnDemo) btnDemo.className = "bg-amber-500 text-white px-3 py-1.5 rounded-lg text-xs md:text-sm font-semibold shadow-sm transition-all";
+                if (btnPractice) btnPractice.className = "text-slate-600 hover:text-slate-800 px-3 py-1.5 rounded-lg text-xs md:text-sm font-semibold transition-all";
+                if (demoControls) demoControls.classList.remove('hidden');
+                if (practiceControls) practiceControls.classList.add('hidden');
+                buildDemoSteps();
+                goToDemoStep(0);
+            } else {
+                if (btnPractice) btnPractice.className = "bg-amber-500 text-white px-3 py-1.5 rounded-lg text-xs md:text-sm font-semibold shadow-sm transition-all";
+                if (btnDemo) btnDemo.className = "text-slate-600 hover:text-slate-800 px-3 py-1.5 rounded-lg text-xs md:text-sm font-semibold transition-all";
+                if (demoControls) demoControls.classList.add('hidden');
+                if (practiceControls) practiceControls.classList.remove('hidden');
+                resetWorkspace();
+            }
+            updateInstructionText();
+        }
+
+        function setupQuestionSelector() {
+            const grid = document.getElementById('question-button-grid');
+            if (!grid) return;
+            grid.innerHTML = '';
+            questions.forEach((q, idx) => {
+                const btn = document.createElement('button');
+                btn.id = `btn-q-${idx}`;
+                btn.onclick = () => loadQuestion(idx);
+                btn.className = `py-2 rounded-xl text-xs font-bold transition-all border ${idx === 0 ? 'bg-amber-100 border-amber-300 text-amber-900 shadow-sm' : 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-600'}`;
+                btn.innerText = `Q${idx + 1} (${q.difficulty.toUpperCase()})`;
+                grid.appendChild(btn);
+            });
+        }
+
+        function loadQuestion(index) {
+            currentQuestionIndex = index;
+            factorsVerified = false;
+            
+            questions.forEach((_, idx) => {
+                const btn = document.getElementById(`btn-q-${idx}`);
+                if (btn) btn.className = `py-2 rounded-xl text-xs font-bold transition-all border ${idx === index ? 'bg-amber-100 border-amber-300 text-amber-900 shadow-sm' : 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-600'}`;
+            });
+
+            const q = questions[index];
+            safeSetText('lbl-question-idx', (currentLanguage === 'en') ? `Question ${index + 1} of ${questions.length}` : `第 ${index + 1} 題 / 共 ${questions.length} 題`);
+            safeSetHTML('math-expression', formatFormula(q.formula));
+
+            resetWorkspace();
+
+            if (currentMode === 'demo') {
+                buildDemoSteps();
+                goToDemoStep(0);
+            } else {
+                updateInstructionText();
+            }
+            hideSuccessPanel();
+        }
+
+        function formatFormula(formulaStr) {
+            return formulaStr.replace(/x\^2/g, 'x²').replace(/x/g, '<span class="italic font-serif">x</span>');
+        }
+
+        function rotatePlacement() {
+            activeOrientation = (activeOrientation === 'horizontal') ? 'vertical' : 'horizontal';
+            updateRotateButtonLabel();
+        }
+
+        function updateRotateButtonLabel() {
+            const btn = document.getElementById('btn-rotate');
+            if (!btn) return;
+            const dict = langData[currentLanguage];
+            btn.innerHTML = `<i data-lucide="rotate-cw" class="w-3.5 h-3.5"></i> <span id="lbl-btn-rotate">${activeOrientation === 'horizontal' ? dict.btn_rotate_h : dict.btn_rotate_v}</span>`;
+            lucide.createIcons();
+        }
+
+        function spawnTile(type) {
+            const q = questions[currentQuestionIndex];
+            factorsVerified = false; 
+            
+            const currentCount = placedTiles.filter(t => t.type === type).length;
+            let limit = (type === 'x2') ? q.a : (type === 'x') ? q.b : q.c;
+
+            if (currentCount >= limit) {
+                showModal((currentLanguage === 'en') ? "Tile Limit Reached" : "已達拼圖限制", (currentLanguage === 'en') ? `You have placed all required ${type === 'x2' ? 'x²' : type} tiles!` : `你已經放置了本題所需的全部拼圖！`, "info");
+                return;
+            }
+
+            let w = TILE_SIZES[type].w;
+            let h = TILE_SIZES[type].h;
+            if (type === 'x' && activeOrientation === 'vertical') { w = TILE_SIZES[type].h; h = TILE_SIZES[type].w; }
+
+            // Ensure snapping starts with enough padding so outer labels won't clip badly
+            let snap = getSnapCoordinates(60, 60, w, h, null);
+            if (!snap.valid) { snap.x = 60; snap.y = 60; }
+
+            placedTiles.push({
+                id: 'tile_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+                type: type, x: snap.x, y: snap.y, w: w, h: h,
+                rotated: (type === 'x' && activeOrientation === 'vertical')
+            });
+
+            renderTiles();
+            triggerTileCheckQuietly();
+        }
+
+        function isValidPlacement(testX, testY, testW, testH, skipTileId) {
+            // Check bounding box collisions only
+            for (let t of placedTiles) {
+                if (t.id === skipTileId) continue;
+                const hOverlap = (testX < t.x + t.w) && (testX + testW > t.x);
+                const vOverlap = (testY < t.y + t.h) && (testY + testH > t.y);
+                if (hOverlap && vOverlap) return false;
+            }
+            return true;
+        }
+
+        function getSnapCoordinates(targetX, targetY, testW, testH, skipTileId) {
+            const workspace = document.getElementById('workspace');
+            if (!workspace) return { x: targetX, y: targetY, valid: false };
+
+            // Base snapping grid starts at 60 to give some inner padding for dimension labels
+            let snapX = new Set([60, 100, 140, 180, 220, 260, 300, 340, 380, 420]); 
+            let snapY = new Set([60, 100, 140, 180, 220, 260, 300, 340, 380]);
+            
+            placedTiles.forEach(t => {
+                if (t.id === skipTileId) return;
+                snapX.add(t.x); snapX.add(t.x + t.w); snapX.add(t.x - testW);
+                snapY.add(t.y); snapY.add(t.y + t.h); snapY.add(t.y - testH);
+            });
+
+            let bestX = targetX, bestY = targetY;
+            let minDist = Infinity;
+
+            for (let x of snapX) {
+                for (let y of snapY) {
+                    if (isValidPlacement(x, y, testW, testH, skipTileId)) {
+                        let dist = Math.pow(x - targetX, 2) + Math.pow(y - targetY, 2);
+                        if (dist < minDist) { minDist = dist; bestX = x; bestY = y; }
+                    }
+                }
+            }
+            return { x: bestX, y: bestY, valid: minDist !== Infinity };
+        }
+
+        function renderTiles() {
+            const workspace = document.getElementById('workspace');
+            if (!workspace) return;
+            
+            workspace.querySelectorAll('.algebra-tile').forEach(el => el.remove());
+
+            placedTiles.forEach(tile => {
+                const el = document.createElement('div');
+                el.id = tile.id;
+                el.className = `algebra-tile absolute rounded-xl font-bold flex flex-col items-center justify-center border-2 shadow-sm ${getTileColorClasses(tile.type)}`;
+                el.style.left = `${tile.x}px`;
+                el.style.top = `${tile.y}px`;
+                el.style.width = `${tile.w}px`;
+                el.style.height = `${tile.h}px`;
+
+                el.innerHTML = getTileLabelContent(tile);
+
+                el.addEventListener('pointerdown', (e) => handlePointerDown(e, tile.id));
+
+                const closeBtn = document.createElement('button');
+                closeBtn.className = "absolute -top-1.5 -right-1.5 bg-rose-500 hover:bg-rose-600 text-white w-5 h-5 rounded-full flex items-center justify-center shadow-md opacity-0 hover:opacity-100 transition-opacity text-[10px] border border-white z-[200] pointer-events-auto";
+                el.addEventListener('mouseenter', () => closeBtn.style.opacity = 1);
+                el.addEventListener('mouseleave', () => closeBtn.style.opacity = 0);
+                
+                closeBtn.innerHTML = "✕";
+                closeBtn.addEventListener('pointerdown', (e) => e.stopPropagation()); 
+                closeBtn.onclick = (e) => { e.stopPropagation(); deleteTile(tile.id); };
+                
+                el.appendChild(closeBtn);
+                workspace.appendChild(el);
+            });
+
+            updateBankTracker();
+        }
+
+        function getTileColorClasses(type) {
+            switch(type) {
+                case 'x2': return 'bg-gradient-to-br from-blue-400 to-blue-500 border-blue-600 text-white';
+                case 'x': return 'bg-gradient-to-br from-emerald-400 to-emerald-500 border-emerald-600 text-white';
+                case '1': return 'bg-gradient-to-br from-amber-400 to-amber-500 border-amber-600 text-white';
+                default: return 'bg-slate-400 border-slate-600 text-white';
+            }
+        }
+
+        function getTileLabelContent(tile) {
+            let label = '';
+            const edgeStyle = "edge-label";
+            if (tile.type === 'x2') {
+                label = `
+                    <span class="${edgeStyle} top-0.5 left-1/2 -translate-x-1/2">x</span>
+                    <span class="${edgeStyle} left-0.5 top-1/2 -translate-y-1/2">x</span>
+                    <div class="text-lg font-extrabold">x²</div>`;
+            } else if (tile.type === 'x') {
+                if (tile.rotated) { 
+                    label = `
+                        <span class="${edgeStyle} top-0.5 left-1/2 -translate-x-1/2">1</span>
+                        <span class="${edgeStyle} left-0.5 top-1/2 -translate-y-1/2">x</span>
+                        <div class="text-sm font-extrabold rotate-90">x</div>`;
+                } else { 
+                    label = `
+                        <span class="${edgeStyle} top-0.5 left-1/2 -translate-x-1/2">x</span>
+                        <span class="${edgeStyle} left-0.5 top-1/2 -translate-y-1/2">1</span>
+                        <div class="text-sm font-extrabold">x</div>`;
+                }
+            } else {
+                label = `
+                    <span class="${edgeStyle} top-[1px] left-1/2 -translate-x-1/2">1</span>
+                    <span class="${edgeStyle} left-[1px] top-1/2 -translate-y-1/2">1</span>
+                    <div class="text-xs font-black">1</div>`;
+            }
+            return label;
+        }
+
+        function updateBankTracker() {
+            const q = questions[currentQuestionIndex];
+            const x2Count = placedTiles.filter(t => t.type === 'x2').length;
+            const xCount = placedTiles.filter(t => t.type === 'x').length;
+            const constCount = placedTiles.filter(t => t.type === '1').length;
+
+            const bank = document.getElementById('tile-bank-container');
+            if (!bank) return;
+            bank.innerHTML = '';
+
+            const items = [
+                { type: 'x2', name: 'x²', current: x2Count, max: q.a, color: 'bg-blue-400 border-blue-500' },
+                { type: 'x', name: 'x', current: xCount, max: q.b, color: 'bg-emerald-400 border-emerald-500' },
+                { type: '1', name: '1', current: constCount, max: q.c, color: 'bg-amber-400 border-amber-500' }
+            ];
+
+            const dict = langData[currentLanguage];
+
+            items.forEach(item => {
+                const btn = document.createElement('button');
+                btn.onclick = () => spawnTile(item.type);
+                const remaining = item.max - item.current;
+                btn.className = `flex items-center gap-2 px-3 py-1.5 rounded-xl border font-bold text-xs transition-all ${
+                    remaining <= 0 ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed' : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-700 shadow-sm hover:scale-[1.02]'
+                }`;
+                btn.innerHTML = `<span class="w-4 h-4 rounded ${item.color} inline-block shadow-sm"></span>
+                                 <span>+ ${item.name} (${dict.remaining} ${remaining})</span>`;
+                bank.appendChild(btn);
+            });
+        }
+
+        function deleteTile(tileId) {
+            placedTiles = placedTiles.filter(t => t.id !== tileId);
+            factorsVerified = false; 
+            renderTiles();
+            triggerTileCheckQuietly();
+        }
+
+        function resetWorkspace() {
+            placedTiles = [];
+            factorsVerified = false;
+            renderTiles();
+            hideSuccessPanel();
+        }
+
+        function rotateSpecificTile(tileId) {
+            const tile = placedTiles.find(t => t.id === tileId);
+            if (!tile || tile.type !== 'x') return;
+            
+            const temp = tile.w;
+            tile.w = tile.h;
+            tile.h = temp;
+            tile.rotated = !tile.rotated;
+            factorsVerified = false;
+
+            let snap = getSnapCoordinates(tile.x, tile.y, tile.w, tile.h, tile.id);
+            if (snap.valid) { tile.x = snap.x; tile.y = snap.y; }
+            
+            renderTiles();
+            triggerTileCheckQuietly();
+        }
+
+        function highlightLegendTile(type) {
+            let titleEn = "", bodyEn = "", titleZh = "", bodyZh = "";
+            if (type === 'x2') {
+                titleEn = "x² Tile (Large Square)";
+                bodyEn = "• Dimensions: x by x<br>• Area: x² square units<br>• The sides represent the unknown length 'x'.";
+                titleZh = "x² 瓷磚 (大正方形)";
+                bodyZh = "• 尺寸：x 乘 x<br>• 面積：x² 平方單位<br>• 該正方形的每一邊都代表未知長度 'x'。";
+            } else if (type === 'x') {
+                titleEn = "x Tile (Rectangle)";
+                bodyEn = "• Dimensions: x by 1<br>• Area: x square units<br>• One side is variable length 'x', the other is constant '1'.";
+                titleZh = "x 瓷磚 (長方形)";
+                bodyZh = "• 尺寸：x 乘 1<br>• 面積：x 平方單位<br>• 一邊是變量長度 'x'，另一邊是常數單位 '1'。";
+            } else if (type === '1') {
+                titleEn = "1 Tile (Small Square)";
+                bodyEn = "• Dimensions: 1 by 1<br>• Area: 1 square unit<br>• Its length and width are exactly 1 unit each.";
+                titleZh = "1 單位瓷磚 (小正方形)";
+                bodyZh = "• 尺寸：1 乘 1<br>• 面積：1 平方單位<br>• 它的長度與寬度均精確為 1 個單位。";
+            }
+            safeSetHTML('dimension-explanation-box', `<p class="font-extrabold text-slate-800">${currentLanguage === 'en' ? titleEn : titleZh}</p><p class="mt-1 leading-relaxed">${currentLanguage === 'en' ? bodyEn : bodyZh}</p>`);
+        }
+
+        function updateLegendDisplay() {
+            const dict = langData[currentLanguage];
+            safeSetHTML('dimension-explanation-box', `<p class="font-bold text-slate-700">${dict.legend_default_title}</p><p>${dict.legend_default_body}</p>`);
+        }
+
+        let activePointerId = null;
+        let isDragging = false;
+        let dragOffset = { x: 0, y: 0 };
+        let activeTouchElement = null;
+        let lastTapTime = 0;
+        let lastTappedTileId = null;
+
+        function handlePointerDown(e, tileId) {
+            e.preventDefault(); e.stopPropagation();
+            const tile = placedTiles.find(t => t.id === tileId);
+            if (!tile) return;
+
+            const currentTime = new Date().getTime();
+            const tapLength = currentTime - lastTapTime;
+            
+            if (tapLength < 300 && tapLength > 0 && lastTappedTileId === tileId && tile.type === 'x') {
+                rotateSpecificTile(tileId);
+                lastTapTime = 0; 
+                return; 
+            }
+            lastTapTime = currentTime;
+            lastTappedTileId = tileId;
+
+            activeTouchElement = document.getElementById(tileId);
+            if (!activeTouchElement) return;
+
+            activePointerId = e.pointerId;
+            activeTouchElement.setPointerCapture(activePointerId);
+            activeTouchElement.classList.add('tile-dragging');
+            isDragging = true;
+            factorsVerified = false;
+
+            const rect = activeTouchElement.getBoundingClientRect();
+            dragOffset.x = e.clientX - rect.left;
+            dragOffset.y = e.clientY - rect.top;
+
+            activeTouchElement.onpointermove = handlePointerMove;
+            activeTouchElement.onpointerup = handlePointerUp;
+            activeTouchElement.onpointercancel = handlePointerUp;
+        }
+
+        function handlePointerMove(e) {
+            if (!isDragging || !activeTouchElement) return;
+            e.preventDefault();
+            const wsRect = document.getElementById('workspace').getBoundingClientRect();
+            activeTouchElement.style.left = `${e.clientX - wsRect.left - dragOffset.x}px`;
+            activeTouchElement.style.top = `${e.clientY - wsRect.top - dragOffset.y}px`;
+        }
+
+        function handlePointerUp(e) {
+            if (!isDragging || !activeTouchElement) return;
+            e.preventDefault();
+
+            activeTouchElement.releasePointerCapture(activePointerId);
+            activeTouchElement.onpointermove = null;
+            activeTouchElement.onpointerup = null;
+            activeTouchElement.onpointercancel = null;
+
+            const tileId = activeTouchElement.id;
+            const tile = placedTiles.find(t => t.id === tileId);
+            
+            let curX = parseFloat(activeTouchElement.style.left);
+            let curY = parseFloat(activeTouchElement.style.top);
+
+            let snap = getSnapCoordinates(curX, curY, tile.w, tile.h, tile.id);
+            if (snap.valid) { tile.x = snap.x; tile.y = snap.y; }
+
+            activeTouchElement.classList.remove('tile-dragging');
+            activeTouchElement = null;
+            isDragging = false;
+            
+            renderTiles();
+            triggerTileCheckQuietly();
+        }
+
+        function triggerTileCheckQuietly() {
+            if (placedTiles.length === 0) { hideSuccessPanel(); return; }
+            const analysis = analyzeWorkspaceRectangle();
+            if (analysis.isValidRectangle && analysis.totalPlacedMatchesExpr) {
+                if (currentMode === 'demo' || factorsVerified) {
+                    displaySuccessPanel(analysis);
+                } else {
+                    setupFactorInputPanel(analysis);
+                }
+            } else {
+                hideSuccessPanel();
+            }
+        }
+
+        function checkRectangle() {
+            const q = questions[currentQuestionIndex];
+            const tCounts = { x2: 0, x: 0, '1': 0 };
+            placedTiles.forEach(t => tCounts[t.type]++);
+
+            if (tCounts.x2 < q.a || tCounts.x < q.b || tCounts['1'] < q.c) {
+                const missingText = (currentLanguage === 'en') ? "More tiles needed! Place all the tiles from the available bank." : "拼圖數量不足！請確保放滿所有拼圖。";
+                showModal((currentLanguage === 'en') ? "Incomplete Workspace" : "未完成拼圖", missingText, "info");
+                return;
+            }
+
+            const analysis = analyzeWorkspaceRectangle();
+
+            if (analysis.isValidRectangle) {
+                if (currentMode === 'practice' && !factorsVerified) {
+                    setupFactorInputPanel(analysis);
+                    setTimeout(() => {
+                         document.getElementById('success-results-panel').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                    }, 100);
+                } else {
+                    displaySuccessPanel(analysis);
+                    showModal((currentLanguage === 'en') ? "Congratulations!" : "恭喜你！", (currentLanguage === 'en') ? "You successfully factorised the expression!" : "你成功完成了此題因式分解！", "success");
+                }
+            } else {
+                let text = (currentLanguage === 'en') ? "The tiles do not form a single continuous rectangle. Fix gaps or overlaps!" : "目前圖形並非完整長方形。請確保拼圖無空隙！";
+                text += `<br><br><strong>Tip:</strong> ${q.hints[currentLanguage][0]}`;
+                showModal((currentLanguage === 'en') ? "Keep Trying!" : "請繼續嘗試！", text, "hint");
+            }
+        }
+
+        function analyzeWorkspaceRectangle() {
+            if (placedTiles.length === 0) return { isValidRectangle: false };
+
+            let minX = 9999, maxX = -9999, minY = 9999, maxY = -9999;
+            placedTiles.forEach(t => {
+                if (t.x < minX) minX = t.x;
+                if (t.x + t.w > maxX) maxX = t.x + t.w;
+                if (t.y < minY) minY = t.y;
+                if (t.y + t.h > maxY) maxY = t.y + t.h;
+            });
+
+            const boundWidth = maxX - minX;
+            const boundHeight = maxY - minY;
+            const expectedArea = boundWidth * boundHeight;
+            let actualArea = 0;
+            placedTiles.forEach(t => actualArea += (t.w * t.h));
+
+            const isSolidRectangle = Math.abs(expectedArea - actualArea) < 2; 
+            
+            const q = questions[currentQuestionIndex];
+            const tCounts = { x2: 0, x: 0, '1': 0 };
+            placedTiles.forEach(t => tCounts[t.type]++);
+            const totalMatches = (tCounts.x2 === q.a && tCounts.x === q.b && tCounts['1'] === q.c);
+
+            return {
+                isValidRectangle: isSolidRectangle,
+                totalPlacedMatchesExpr: totalMatches,
+                minX: minX, minY: minY, width: boundWidth, height: boundHeight,
+                factorDimensions: translateGridDimensionsToAlgebraFactors(boundWidth, boundHeight)
+            };
+        }
+
+        function translateGridDimensionsToAlgebraFactors(pixelLength, pixelHeight) {
+            function getFactor(pixels) {
+                for (let cx = 0; cx <= 5; cx++) {
+                    let remainder = pixels - (cx * PX_X);
+                    if (remainder >= 0 && Math.abs(remainder % PX_1) < 2) {
+                        return { cx: cx, k: Math.round(remainder / PX_1) };
+                    }
+                }
+                return { cx: 0, k: 0 };
+            }
+            return { factorW: getFactor(pixelLength), factorH: getFactor(pixelHeight) };
+        }
+
+        /**
+         * Renders explicit visual "x" and "1" segment counters along the outer edges of the placed rectangle.
+         * If showTotals is true, it also appends the full mathematical bracket string (e.g. "2x + 1").
+         */
+        function renderEdgeCounters(analysis, showTotals = false, textW = "", textH = "") {
+            const container = document.getElementById('dimension-guides');
+            if (!container) return;
+            container.innerHTML = ''; // Reset
+
+            if (!analysis.isValidRectangle) return;
+
+            // Find all physical tiles touching the extreme edges of the rectangle bounding box
+            const topTiles = placedTiles.filter(t => Math.abs(t.y - analysis.minY) < 2).sort((a, b) => a.x - b.x);
+            const leftTiles = placedTiles.filter(t => Math.abs(t.x - analysis.minX) < 2).sort((a, b) => a.y - b.y);
+
+            // Container for horizontal (width) markers
+            const topContainer = document.createElement('div');
+            topContainer.className = "absolute flex items-end justify-start";
+            topContainer.style.left = `${analysis.minX}px`;
+            topContainer.style.top = `${analysis.minY - 35}px`; 
+            topContainer.style.height = '35px';
+            topContainer.style.width = `${analysis.width}px`;
+
+            topTiles.forEach(t => {
+                const segment = document.createElement('div');
+                segment.style.width = `${t.w}px`;
+                segment.className = "text-center font-black text-lg border-b-[3px] border-indigo-400 pb-1";
+                if (Math.abs(t.w - PX_X) < 2) {
+                    segment.innerText = 'x';
+                    segment.classList.add('text-indigo-600');
+                } else {
+                    segment.innerText = '1';
+                    segment.classList.add('text-indigo-400'); 
+                }
+                topContainer.appendChild(segment);
+            });
+
+            // Container for vertical (height) markers
+            const leftContainer = document.createElement('div');
+            leftContainer.className = "absolute flex flex-col items-end justify-start";
+            leftContainer.style.left = `${analysis.minX - 35}px`; 
+            leftContainer.style.top = `${analysis.minY}px`;
+            leftContainer.style.width = '35px';
+            leftContainer.style.height = `${analysis.height}px`;
+
+            leftTiles.forEach(t => {
+                const segment = document.createElement('div');
+                segment.style.height = `${t.h}px`;
+                segment.className = "flex items-center justify-end pr-2 font-black text-lg border-r-[3px] border-indigo-400";
+                if (Math.abs(t.h - PX_X) < 2) {
+                    segment.innerText = 'x';
+                    segment.classList.add('text-indigo-600');
+                } else {
+                    segment.innerText = '1';
+                    segment.classList.add('text-indigo-400');
+                }
+                leftContainer.appendChild(segment);
+            });
+
+            // Append the combined bracket text if verification is complete
+            if (showTotals) {
+                const totalW = document.createElement('div');
+                totalW.className = "absolute w-full text-center text-sm font-black text-indigo-800 -top-7 bg-white/80 rounded-lg py-0.5 shadow-sm border border-indigo-100";
+                totalW.innerText = (currentLanguage === 'en' ? 'Width: ' : '寬: ') + textW;
+                topContainer.appendChild(totalW);
+
+                const totalH = document.createElement('div');
+                totalH.className = "absolute h-full flex items-center justify-center text-sm font-black text-indigo-800 -left-8 bg-white/80 rounded-lg px-0.5 shadow-sm border border-indigo-100 whitespace-nowrap";
+                totalH.style.writingMode = "vertical-lr";
+                totalH.style.transform = "rotate(180deg)"; 
+                totalH.innerText = (currentLanguage === 'en' ? 'Height: ' : '高: ') + textH;
+                leftContainer.appendChild(totalH);
+            }
+
+            container.appendChild(topContainer);
+            container.appendChild(leftContainer);
+        }
+
+        function setupFactorInputPanel(analysis) {
+            const panel = document.getElementById('success-results-panel');
+            panel.classList.remove('hidden');
+            setTimeout(() => { panel.classList.remove('opacity-0', 'scale-95'); panel.classList.add('opacity-100', 'scale-100'); }, 50);
+
+            document.getElementById('input-w-x').value = '';
+            document.getElementById('input-w-1').value = '';
+            document.getElementById('input-h-x').value = '';
+            document.getElementById('input-h-1').value = '';
+
+            document.getElementById('factor-input-container').classList.remove('hidden');
+            document.getElementById('step-2-cross').classList.add('hidden');
+            
+            // Draw visual cues for students to count without totals
+            renderEdgeCounters(analysis, false);
+            
+            placedTiles.forEach(tile => {
+                const el = document.getElementById(tile.id);
+                if (el) { el.classList.remove('success-bounce'); void el.offsetWidth; el.classList.add('success-bounce'); }
+            });
+        }
+
+        function verifyFactors() {
+            const wxRaw = document.getElementById('input-w-x').value;
+            const w1Raw = document.getElementById('input-w-1').value;
+            const hxRaw = document.getElementById('input-h-x').value;
+            const h1Raw = document.getElementById('input-h-1').value;
+
+            const wx = wxRaw === '' ? 1 : parseInt(wxRaw);
+            const w1 = w1Raw === '' ? 0 : parseInt(w1Raw);
+            const hx = hxRaw === '' ? 1 : parseInt(hxRaw);
+            const h1 = h1Raw === '' ? 0 : parseInt(h1Raw);
+
+            const analysis = analyzeWorkspaceRectangle(); 
+            const { factorW, factorH } = analysis.factorDimensions;
+
+            const match1 = (wx === factorW.cx && w1 === factorW.k && hx === factorH.cx && h1 === factorH.k);
+            const match2 = (wx === factorH.cx && w1 === factorH.k && hx === factorW.cx && h1 === factorW.k);
+
+            const dict = langData[currentLanguage];
+            if (match1 || match2) {
+                factorsVerified = true;
+                showModal(dict.correct_dim, dict.correct_dim_msg, "success");
+                displaySuccessPanel(analysis);
+            } else {
+                showModal(dict.wrong_dim, dict.wrong_dim_msg, "hint");
+            }
+        }
+
+        function displaySuccessPanel(analysis) {
+            const panel = document.getElementById('success-results-panel');
+            if (!panel) return;
+            panel.classList.remove('hidden');
+            setTimeout(() => { panel.classList.remove('opacity-0', 'scale-95'); panel.classList.add('opacity-100', 'scale-100'); }, 50);
+
+            document.getElementById('factor-input-container').classList.add('hidden');
+            document.getElementById('step-2-cross').classList.remove('hidden');
+
+            const { factorW, factorH } = analysis.factorDimensions;
+            const bracketWText = formatSingleFactor(factorW.cx, factorW.k);
+            const bracketHText = formatSingleFactor(factorH.cx, factorH.k);
+
+            safeSetHTML('factored-brackets-text', `${bracketWText}${bracketHText}`);
+            
+            // Draw visual cues WITH totals
+            renderEdgeCounters(analysis, true, bracketWText, bracketHText);
+
+            safeSetText('cross-c1', `${factorW.cx}x`);
+            safeSetText('cross-v1', `+${factorW.k}`);
+            safeSetText('cross-r1', `${factorW.cx * factorH.k}x`);
+            safeSetText('cross-c2', `${factorH.cx}x`);
+            safeSetText('cross-v2', `+${factorH.k}`);
+            safeSetText('cross-r2', `${factorH.cx * factorW.k}x`);
+
+            const middleSum = (factorW.cx * factorH.k) + (factorH.cx * factorW.k);
+            safeSetText('cross-prod-term', `${factorW.cx * factorH.cx === 1 ? '' : factorW.cx * factorH.cx}x²`);
+            safeSetText('cross-const-term', `+${factorW.k * factorH.k}`);
+            safeSetText('cross-sum-term', `+${middleSum}x`);
+
+            updateSuccessPanelExplanations();
+        }
+
+        function formatSingleFactor(cx, k) {
+            const xStr = (cx === 1) ? 'x' : `${cx}x`;
+            return `(${xStr} + ${k})`;
+        }
+
+        function updateSuccessPanelExplanations() {
+            const dict = langData[currentLanguage];
+            if (currentLanguage === 'en') {
+                safeSetHTML('success-explanation-brackets', "You formed the equation! The physical edges directly map to the bracket factors. <strong>Width</strong> matches the first bracket, and <strong>Height</strong> matches the second bracket.");
+                safeSetHTML('success-explanation-cross', "Cross Method verified! The products along the crossed arrows sum up exactly to the middle <span class='italic font-semibold'>bx</span> term.");
+            } else {
+                safeSetHTML('success-explanation-brackets', "你成功組合了等式！拼接長方形的<strong>長度</strong>與<strong>寬度</strong>即對應因式分解中的兩個括號。觀察工作區邊緣的標籤，外邊長剛好為第一個與第二個括號！");
+                safeSetHTML('success-explanation-cross', "十字相乘法驗證成功！對角線相乘後的積相加，剛好等於中間項 <span class='italic font-semibold'>bx</span>。");
+            }
+        }
+
+        function hideSuccessPanel() {
+            const panel = document.getElementById('success-results-panel');
+            if (panel) panel.classList.add('hidden', 'opacity-0', 'scale-95');
+            
+            const guidesContainer = document.getElementById('dimension-guides');
+            if (guidesContainer) guidesContainer.innerHTML = '';
+            
+            placedTiles.forEach(t => { const el = document.getElementById(t.id); if (el) el.classList.remove('success-bounce'); });
+        }
+
+        function triggerHint() {
+            const q = questions[currentQuestionIndex];
+            const activeHintsList = q.hints[currentLanguage];
+            showModal((currentLanguage === 'en') ? `Hint (Step ${currentHintIndex + 1} of ${activeHintsList.length})` : `提示 (步驟 ${currentHintIndex + 1} / ${activeHintsList.length})`, activeHintsList[currentHintIndex], "hint");
+            currentHintIndex = (currentHintIndex + 1) % activeHintsList.length;
+        }
+
+        function goToNextQuestion() {
+            let nextIndex = currentQuestionIndex + 1;
+            if (nextIndex >= questions.length) nextIndex = 0;
+            loadQuestion(nextIndex);
+        }
+
+        function buildDemoSteps() {
+            const q = questions[currentQuestionIndex];
+            demoStepsData = [];
+            
+            const w_cx = q.factors[0][0]; const w_k = q.factors[0][1];
+            const h_cx = q.factors[1][0]; const h_k = q.factors[1][1];
+
+            demoStepsData.push({
+                textEn: `Step 1: For ${q.formula}, align the ${q.a} large x² tiles in a ${h_cx} by ${w_cx} block.`,
+                textZh: `第一步：對於 ${q.formula}，將 ${q.a} 個大 x² 瓷磚排成 ${h_cx} 乘 ${w_cx} 的區塊。`,
+                action: () => {
+                    placedTiles = [];
+                    for (let row = 0; row < h_cx; row++) {
+                        for (let col = 0; col < w_cx; col++) {
+                            placedTiles.push({ id: `dx2_${row}_${col}`, type: 'x2', x: 60 + col*PX_X, y: 60 + row*PX_X, w: PX_X, h: PX_X, rotated: false });
+                        }
+                    }
+                }
+            });
+
+            demoStepsData.push({
+                textEn: `Step 2: Split the middle term ${q.b}x. First, place ${w_cx * h_k} horizontal x-tiles below the x² block.`,
+                textZh: `第二步：拆分中間項 ${q.b}x。首先，在 x² 區塊下方放置 ${w_cx * h_k} 個水平的 x 瓷磚。`,
+                action: () => {
+                    placedTiles = [];
+                    for (let row = 0; row < h_cx; row++) for (let col = 0; col < w_cx; col++) 
+                        placedTiles.push({ id: `dx2_${row}_${col}`, type: 'x2', x: 60 + col*PX_X, y: 60 + row*PX_X, w: PX_X, h: PX_X, rotated: false });
+                    
+                    for (let row = 0; row < h_k; row++) for (let col = 0; col < w_cx; col++) 
+                        placedTiles.push({ id: `dxh_${row}_${col}`, type: 'x', x: 60 + col*PX_X, y: 60 + h_cx*PX_X + row*PX_1, w: PX_X, h: PX_1, rotated: false });
+                }
+            });
+
+            demoStepsData.push({
+                textEn: `Step 3: Now, align the remaining ${w_k * h_cx} vertical x-tiles along the right edge of the layout.`,
+                textZh: `第三步：現在，將剩餘的 ${w_k * h_cx} 個垂直 x 瓷磚沿著右側邊緣對齊。`,
+                action: () => {
+                    placedTiles = [];
+                    for (let row = 0; row < h_cx; row++) for (let col = 0; col < w_cx; col++) 
+                        placedTiles.push({ id: `dx2_${row}_${col}`, type: 'x2', x: 60 + col*PX_X, y: 60 + row*PX_X, w: PX_X, h: PX_X, rotated: false });
+                    for (let row = 0; row < h_k; row++) for (let col = 0; col < w_cx; col++) 
+                        placedTiles.push({ id: `dxh_${row}_${col}`, type: 'x', x: 60 + col*PX_X, y: 60 + h_cx*PX_X + row*PX_1, w: PX_X, h: PX_1, rotated: false });
+                    
+                    for (let row = 0; row < h_cx; row++) for (let col = 0; col < w_k; col++) 
+                        placedTiles.push({ id: `dxv_${row}_${col}`, type: 'x', x: 60 + w_cx*PX_X + col*PX_1, y: 60 + row*PX_X, w: PX_1, h: PX_X, rotated: true });
+                }
+            });
+
+            demoStepsData.push({
+                textEn: `Step 4: Finally, fill the remaining corner with the ${q.c} unit tiles. It forms a perfect rectangle!`,
+                textZh: `第四步：最後，使用 ${q.c} 個單位瓷磚填滿剩餘的角落。它形成了一個完美的長方形！`,
+                action: () => {
+                    placedTiles = [];
+                    for (let row = 0; row < h_cx; row++) for (let col = 0; col < w_cx; col++) 
+                        placedTiles.push({ id: `dx2_${row}_${col}`, type: 'x2', x: 60 + col*PX_X, y: 60 + row*PX_X, w: PX_X, h: PX_X, rotated: false });
+                    for (let row = 0; row < h_k; row++) for (let col = 0; col < w_cx; col++) 
+                        placedTiles.push({ id: `dxh_${row}_${col}`, type: 'x', x: 60 + col*PX_X, y: 60 + h_cx*PX_X + row*PX_1, w: PX_X, h: PX_1, rotated: false });
+                    for (let row = 0; row < h_cx; row++) for (let col = 0; col < w_k; col++) 
+                        placedTiles.push({ id: `dxv_${row}_${col}`, type: 'x', x: 60 + w_cx*PX_X + col*PX_1, y: 60 + row*PX_X, w: PX_1, h: PX_X, rotated: true });
+                    
+                    for (let row = 0; row < h_k; row++) for (let col = 0; col < w_k; col++) 
+                        placedTiles.push({ id: `du_${row}_${col}`, type: '1', x: 60 + w_cx*PX_X + col*PX_1, y: 60 + h_cx*PX_X + row*PX_1, w: PX_1, h: PX_1, rotated: false });
+                }
+            });
+        }
+
+        function goToDemoStep(stepIdx) {
+            demoStep = stepIdx;
+            const prevBtn = document.getElementById('btn-prev-step');
+            if (prevBtn) { prevBtn.disabled = (stepIdx === 0); prevBtn.style.opacity = (stepIdx === 0) ? '0.5' : '1'; }
+            
+            const isLast = (stepIdx === demoStepsData.length - 1);
+            const nextBtn = document.getElementById('btn-next-step');
+            if (nextBtn) {
+                if (isLast) nextBtn.innerHTML = (currentLanguage === 'en') ? 'Show Cross Method ✓' : '顯示相乘法 ✓';
+                else { nextBtn.innerHTML = `${(currentLanguage === 'en') ? 'Next Step' : '下一步'} <i data-lucide="arrow-right" class="w-4 h-4"></i>`; lucide.createIcons(); }
+            }
+
+            safeSetText('demo-step-num', `${stepIdx + 1} / ${demoStepsData.length}`);
+
+            const currentStep = demoStepsData[stepIdx];
+            if (currentStep) currentStep.action();
+            
+            renderTiles();
+            updateInstructionText();
+
+            if (isLast) { factorsVerified = true; triggerTileCheckQuietly(); } 
+            else { hideSuccessPanel(); }
+        }
+
+        function nextDemoStep() {
+            if (demoStep < demoStepsData.length - 1) goToDemoStep(demoStep + 1);
+            else checkRectangle();
+        }
+
+        function prevDemoStep() { if (demoStep > 0) goToDemoStep(demoStep - 1); }
+
+        function updateInstructionText() {
+            const instr = document.getElementById('instruction-text');
+            if (!instr) return;
+            if (currentMode === 'demo') {
+                const step = demoStepsData[demoStep];
+                if (step) instr.innerHTML = (currentLanguage === 'en') ? step.textEn : step.textZh;
+            } else {
+                instr.innerHTML = (currentLanguage === 'en') ? "Practice mode active! Place the tiles onto the grid using the tray or bottom quick buttons. Connect them tightly to form one cohesive rectangle block, and click <strong>Check Workspace</strong> to finish." : "自主練習模式啟用中！使用下方瓷磚庫或快捷鍵將拼圖放到工作區網格。將它們緊密拼接成一個完整的長方形，然後點擊<strong>「檢查工作區」</strong>完成題目。";
+            }
+        }
+
+        function showModal(title, text, type) {
+            safeSetHTML('modal-title', title);
+            safeSetHTML('modal-body', text);
+            const iconBg = document.getElementById('modal-icon-bg');
+            const icon = document.getElementById('modal-icon');
+            if (iconBg && icon) {
+                if (type === 'success') { iconBg.className = "p-3 rounded-2xl bg-emerald-100 text-emerald-700 shrink-0"; icon.setAttribute('data-lucide', 'sparkles'); }
+                else if (type === 'hint') { iconBg.className = "p-3 rounded-2xl bg-amber-100 text-amber-700 shrink-0"; icon.setAttribute('data-lucide', 'lightbulb'); }
+                else { iconBg.className = "p-3 rounded-2xl bg-blue-100 text-blue-700 shrink-0"; icon.setAttribute('data-lucide', 'help-circle'); }
+            }
+            lucide.createIcons();
+            const modal = document.getElementById('custom-modal');
+            if (modal) {
+                modal.classList.remove('hidden');
+                setTimeout(() => { const childDiv = modal.querySelector('div'); if (childDiv) { childDiv.classList.remove('scale-95'); childDiv.classList.add('scale-100'); } }, 50);
+            }
+        }
+
+        function closeModal() {
+            const modal = document.getElementById('custom-modal');
+            if (modal) {
+                const childDiv = modal.querySelector('div');
+                if (childDiv) { childDiv.classList.remove('scale-100'); childDiv.classList.add('scale-95'); }
+                setTimeout(() => modal.classList.add('hidden'), 150);
+            }
+        }
+    </script>
+</body>
+</html>
